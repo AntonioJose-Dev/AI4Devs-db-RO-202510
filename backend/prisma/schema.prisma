@@ -14,44 +14,315 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============================================
+// ENUMS
+// ============================================
+
+/// Roles de empleados en el sistema
+enum EmployeeRole {
+  RECRUITER
+  HIRING_MANAGER
+  INTERVIEWER
+  ADMIN
+}
+
+/// Estados de una posición de trabajo
+enum PositionStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ON_HOLD
+}
+
+/// Estados de una aplicación
+enum ApplicationStatus {
+  PENDING
+  REVIEWING
+  SHORTLISTED
+  REJECTED
+  ACCEPTED
+  WITHDRAWN
+}
+
+/// Tipos de empleo
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+  TEMPORARY
+}
+
+/// Resultados de una entrevista
+enum InterviewResult {
+  PENDING
+  PASSED
+  FAILED
+  CANCELLED
+  NO_SHOW
+}
+
+// ============================================
+// MODELOS DE EMPRESA Y EMPLEADOS
+// ============================================
+
+/// Empresa que utiliza el sistema ATS
+model Company {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(255)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  employees Employee[]
+  positions Position[]
+
+  // Índices
+  @@index([name])
+}
+
+/// Empleados de la empresa que utilizan el sistema
+model Employee {
+  id        Int          @id @default(autoincrement())
+  companyId Int
+  name      String       @db.VarChar(255)
+  email     String       @unique @db.VarChar(255)
+  role      EmployeeRole
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  // Relaciones
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  interviews Interview[]
+
+  // Índices
+  @@index([companyId])
+  @@index([email])
+  @@index([role])
+  @@index([isActive])
+}
+
+// ============================================
+// MODELOS DE CANDIDATOS
+// ============================================
+
+/// Candidato que aplica a posiciones
 model Candidate {
-  id                Int               @id @default(autoincrement())
-  firstName         String            @db.VarChar(100)
-  lastName          String            @db.VarChar(100)
-  email             String            @unique @db.VarChar(255)
-  phone             String?           @db.VarChar(15)
-  address           String?           @db.VarChar(100)
-  educations        Education[]
-  workExperiences   WorkExperience[]
-  resumes           Resume[]
+  id        Int      @id @default(autoincrement())
+  firstName String   @db.VarChar(100)
+  lastName  String   @db.VarChar(100)
+  email     String   @unique @db.VarChar(255)
+  phone     String?  @db.VarChar(15)
+  address   String?  @db.VarChar(100)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  educations      Education[]
+  workExperiences WorkExperience[]
+  resumes         Resume[]
+  applications    Application[]
+
+  // Índices
+  @@index([email])
+  @@index([firstName, lastName])
 }
 
+/// Educación del candidato
 model Education {
-  id            Int       @id @default(autoincrement())
-  institution   String    @db.VarChar(100)
-  title         String    @db.VarChar(250)
-  startDate     DateTime
-  endDate       DateTime?
-  candidateId   Int
-  candidate     Candidate @relation(fields: [candidateId], references: [id])
+  id          Int       @id @default(autoincrement())
+  candidateId Int
+  institution String    @db.VarChar(100)
+  title       String    @db.VarChar(250)
+  startDate   DateTime
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relaciones
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  // Índices
+  @@index([candidateId])
 }
 
+/// Experiencia laboral del candidato
 model WorkExperience {
   id          Int       @id @default(autoincrement())
+  candidateId Int
   company     String    @db.VarChar(100)
   position    String    @db.VarChar(100)
   description String?   @db.VarChar(200)
   startDate   DateTime
   endDate     DateTime?
-  candidateId Int
-  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relaciones
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  // Índices
+  @@index([candidateId])
 }
 
+/// Currículum del candidato
 model Resume {
-  id          Int       @id @default(autoincrement())
-  filePath    String    @db.VarChar(500)
-  fileType    String    @db.VarChar(50)
-  uploadDate  DateTime
+  id          Int      @id @default(autoincrement())
   candidateId Int
-  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  filePath    String   @db.VarChar(500)
+  fileType    String   @db.VarChar(50)
+  uploadDate  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  // Índices
+  @@index([candidateId])
+}
+
+// ============================================
+// MODELOS DE ENTREVISTAS Y FLUJOS
+// ============================================
+
+/// Tipos de entrevistas disponibles
+model InterviewType {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(255)
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  steps InterviewStep[]
+
+  // Índices
+  @@index([name])
+}
+
+/// Flujo de entrevistas que se puede asignar a una posición
+model InterviewFlow {
+  id          Int      @id @default(autoincrement())
+  description String   @db.VarChar(500)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relaciones
+  positions Position[]
+  steps     InterviewStep[]
+}
+
+/// Pasos individuales dentro de un flujo de entrevistas
+model InterviewStep {
+  id              Int      @id @default(autoincrement())
+  interviewFlowId Int
+  interviewTypeId Int
+  name            String   @db.VarChar(255)
+  orderIndex      Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relaciones
+  interviewFlow InterviewFlow @relation(fields: [interviewFlowId], references: [id], onDelete: Cascade)
+  interviewType InterviewType @relation(fields: [interviewTypeId], references: [id], onDelete: Restrict)
+  interviews    Interview[]
+
+  @@unique([interviewFlowId, orderIndex])
+  // Índices y constraints
+  @@index([interviewFlowId])
+  @@index([interviewTypeId])
+  @@index([orderIndex])
+}
+
+// ============================================
+// MODELOS DE POSICIONES Y APLICACIONES
+// ============================================
+
+/// Posiciones de trabajo disponibles
+model Position {
+  id                  Int            @id @default(autoincrement())
+  companyId           Int
+  interviewFlowId     Int
+  title               String         @db.VarChar(255)
+  description         String?        @db.Text
+  status              PositionStatus @default(DRAFT)
+  isVisible           Boolean        @default(false)
+  location            String?        @db.VarChar(255)
+  jobDescription      String?        @db.Text
+  requirements        String?        @db.Text
+  responsibilities    String?        @db.Text
+  salaryMin           Decimal?       @db.Decimal(10, 2)
+  salaryMax           Decimal?       @db.Decimal(10, 2)
+  employmentType      EmploymentType
+  benefits            String?        @db.Text
+  companyDescription  String?        @db.Text
+  applicationDeadline DateTime?
+  contactInfo         String?        @db.VarChar(500)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  // Relaciones
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  interviewFlow InterviewFlow @relation(fields: [interviewFlowId], references: [id], onDelete: Restrict)
+  applications  Application[]
+
+  // Índices
+  @@index([companyId])
+  @@index([interviewFlowId])
+  @@index([status])
+  @@index([isVisible])
+  @@index([employmentType])
+  @@index([applicationDeadline])
+}
+
+/// Aplicaciones de candidatos a posiciones
+model Application {
+  id              Int               @id @default(autoincrement())
+  positionId      Int
+  candidateId     Int
+  applicationDate DateTime          @default(now())
+  status          ApplicationStatus @default(PENDING)
+  notes           String?           @db.Text
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relaciones
+  position   Position    @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  candidate  Candidate   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  interviews Interview[]
+
+  // Índices
+  @@index([positionId])
+  @@index([candidateId])
+  @@index([status])
+  @@index([applicationDate])
+  @@index([positionId, candidateId])
+}
+
+/// Entrevistas realizadas como parte del proceso de selección
+model Interview {
+  id              Int             @id @default(autoincrement())
+  applicationId   Int
+  interviewStepId Int
+  employeeId      Int
+  interviewDate   DateTime
+  result          InterviewResult @default(PENDING)
+  score           Int?
+  notes           String?         @db.Text
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relaciones
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  interviewStep InterviewStep @relation(fields: [interviewStepId], references: [id], onDelete: Restrict)
+  employee      Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  // Índices
+  @@index([applicationId])
+  @@index([interviewStepId])
+  @@index([employeeId])
+  @@index([interviewDate])
+  @@index([result])
 }
